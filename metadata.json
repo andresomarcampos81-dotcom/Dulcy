@@ -1,0 +1,6 @@
+{
+  "name": "Mi Dulcería",
+  "description": "Aplicación de gestión para dulcería con pedidos tipo Excel, precios personalizados por cliente, facturación PDF/PNG y acceso para hasta 3 usuarios autorizados.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

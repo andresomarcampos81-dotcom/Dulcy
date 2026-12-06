@@ -1,0 +1,187 @@
+{
+  "entities": {
+    "Store": {
+      "title": "Store",
+      "description": "Configuración de la dulcería, moneda, impuesto opcional y hasta 3 usuarios autorizados.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "description": "UID del propietario que creó el negocio." },
+        "storeName": { "type": "string", "description": "Nombre comercial de la dulcería." },
+        "storeAddress": { "type": "string", "description": "Dirección impresa en las facturas." },
+        "storePhone": { "type": "string", "description": "Teléfono o WhatsApp de contacto." },
+        "currencySymbol": { "type": "string", "description": "Símbolo de moneda configurado." },
+        "taxRatePercent": { "type": "number", "description": "Porcentaje de impuesto opcional (0 a 50)." },
+        "nextInvoiceNumber": { "type": "integer", "description": "Folio consecutivo siguiente para facturas." },
+        "authorizedEmails": { "type": "array", "description": "Lista acotada de hasta 3 correos de Google autorizados." },
+        "authorizedUids": { "type": "array", "description": "Lista acotada de hasta 3 UIDs de Google autorizados." },
+        "pinSalt": { "type": "string", "description": "Salt criptográfica para el hash de los PINs de mostrador." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Fecha de creación (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Fecha de actualización (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "ownerUid",
+        "storeName",
+        "storeAddress",
+        "storePhone",
+        "currencySymbol",
+        "taxRatePercent",
+        "nextInvoiceNumber",
+        "authorizedEmails",
+        "authorizedUids",
+        "pinSalt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Producto del catálogo de dulces (máximo 70 por negocio).",
+      "type": "object",
+      "properties": {
+        "storeId": { "type": "string", "description": "ID del negocio propietario." },
+        "authorizedUids": { "type": "array", "description": "UIDs autorizados desnormalizados para consultas." },
+        "authorizedEmails": { "type": "array", "description": "Correos autorizados desnormalizados para consultas." },
+        "name": { "type": "string", "description": "Nombre del dulce." },
+        "presentation": {
+          "type": "string",
+          "enum": ["ARROBA", "BOLSA", "CAJA", "LIBRA", "UNIDAD", "DOCENA", "PAQUETE"],
+          "description": "Tipo de presentación del producto."
+        },
+        "basePrice": { "type": "number", "description": "Precio base predeterminado." },
+        "imageBase64": { "type": "string", "description": "Miniatura JPEG comprimida en Base64 (opcional)." },
+        "sortOrder": { "type": "integer", "description": "Orden de visualización en tabla." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Fecha de creación (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Fecha de actualización (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "storeId",
+        "authorizedUids",
+        "authorizedEmails",
+        "name",
+        "presentation",
+        "basePrice",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Cliente registrado con su dirección y precios personalizados por producto.",
+      "type": "object",
+      "properties": {
+        "storeId": { "type": "string", "description": "ID del negocio propietario." },
+        "authorizedUids": { "type": "array", "description": "UIDs autorizados desnormalizados para consultas." },
+        "authorizedEmails": { "type": "array", "description": "Correos autorizados desnormalizados para consultas." },
+        "name": { "type": "string", "description": "Nombre completo del cliente." },
+        "address": { "type": "string", "description": "Dirección de entrega o facturación." },
+        "phone": { "type": "string", "description": "Teléfono de contacto (opcional)." },
+        "customPrices": { "type": "object", "description": "Mapa productId -> precio personalizado." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Fecha de creación (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Fecha de actualización (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "storeId",
+        "authorizedUids",
+        "authorizedEmails",
+        "name",
+        "address",
+        "customPrices",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Factura comercial generada automáticamente desde un pedido.",
+      "type": "object",
+      "properties": {
+        "storeId": { "type": "string", "description": "ID del negocio propietario." },
+        "authorizedUids": { "type": "array", "description": "UIDs autorizados desnormalizados para consultas." },
+        "authorizedEmails": { "type": "array", "description": "Correos autorizados desnormalizados para consultas." },
+        "invoiceNumber": { "type": "string", "description": "Folio comercial de la factura." },
+        "clientId": { "type": "string", "description": "ID del cliente facturado." },
+        "clientName": { "type": "string", "description": "Nombre del cliente al momento de facturar." },
+        "clientAddress": { "type": "string", "description": "Dirección del cliente al momento de facturar." },
+        "staffName": { "type": "string", "description": "Operador autorizado que emitió la factura." },
+        "currencySymbol": { "type": "string", "description": "Símbolo de moneda aplicado." },
+        "taxRatePercent": { "type": "number", "description": "Porcentaje de impuesto aplicado." },
+        "subtotal": { "type": "number", "description": "Suma de totales de productos." },
+        "taxAmount": { "type": "number", "description": "Monto de impuesto calculado." },
+        "grandTotal": { "type": "number", "description": "Total final de la factura." },
+        "notes": { "type": "string", "description": "Notas opcionales en factura." },
+        "items": { "type": "array", "description": "Renglones detallados de la factura (1 a 70)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Fecha de emisión (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Fecha de actualización (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "storeId",
+        "authorizedUids",
+        "authorizedEmails",
+        "invoiceNumber",
+        "clientId",
+        "clientName",
+        "clientAddress",
+        "staffName",
+        "currencySymbol",
+        "taxRatePercent",
+        "subtotal",
+        "taxAmount",
+        "grandTotal",
+        "items",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StaffProfile": {
+      "title": "StaffProfile",
+      "description": "Perfil de operador autorizado en mostrador con cambio rápido por PIN (máximo 3).",
+      "type": "object",
+      "properties": {
+        "storeId": { "type": "string", "description": "ID del negocio propietario." },
+        "authorizedUids": { "type": "array", "description": "UIDs autorizados desnormalizados para consultas." },
+        "authorizedEmails": { "type": "array", "description": "Correos autorizados desnormalizados para consultas." },
+        "displayName": { "type": "string", "description": "Nombre del operador." },
+        "email": { "type": "string", "description": "Correo de Google asociado (opcional)." },
+        "role": { "type": "string", "enum": ["ADMIN", "OPERADOR"], "description": "Rol del usuario." },
+        "pinHash": { "type": "string", "description": "Hash SHA-256 del PIN de 4 dígitos." },
+        "seatNumber": { "type": "integer", "description": "Número de asiento autorizado (1, 2 o 3)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Fecha de creación (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Fecha de actualización (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "storeId",
+        "authorizedUids",
+        "authorizedEmails",
+        "displayName",
+        "role",
+        "pinHash",
+        "seatNumber",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "Negocio de dulcería con lista acotada de hasta 3 usuarios autorizados."
+    },
+    "/stores/{storeId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Catálogo de hasta 70 dulces con fotografía y precio base."
+    },
+    "/stores/{storeId}/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Clientes y mapa de precios personalizados por producto."
+    },
+    "/stores/{storeId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Historial permanente de facturas comerciales generadas."
+    },
+    "/stores/{storeId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffProfile" },
+      "description": "Perfiles de hasta 3 usuarios autorizados para cambio rápido por PIN."
+    }
+  }
+}

@@ -1,0 +1,349 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email is string;
+    }
+
+    function isAuthorizedByEmail(emails) {
+      return hasVerifiedEmail() && request.auth.token.email.lower() in emails;
+    }
+
+    function isDocMember(data) {
+      return request.auth.uid in data.authorizedUids || isAuthorizedByEmail(data.authorizedEmails);
+    }
+
+    function isBoundedAuthList(listVal) {
+      return listVal is list &&
+             listVal.size() >= 1 &&
+             listVal.size() <= 3 &&
+             listVal[0] is string;
+    }
+
+    function storeDoc(storeId) {
+      return get(/databases/$(database)/documents/stores/$(storeId));
+    }
+
+    function isStoreMember(storeId) {
+      return exists(/databases/$(database)/documents/stores/$(storeId)) &&
+             (request.auth.uid in storeDoc(storeId).data.authorizedUids ||
+              isAuthorizedByEmail(storeDoc(storeId).data.authorizedEmails));
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidStore(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 80 &&
+             data.storeAddress is string && data.storeAddress.size() <= 200 &&
+             data.storePhone is string && data.storePhone.size() <= 40 &&
+             data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 8 &&
+             data.taxRatePercent is number && data.taxRatePercent >= 0 && data.taxRatePercent <= 50 &&
+             data.nextInvoiceNumber is int && data.nextInvoiceNumber >= 1 && data.nextInvoiceNumber <= 9999999 &&
+             isBoundedAuthList(data.authorizedEmails) &&
+             isBoundedAuthList(data.authorizedUids) &&
+             data.pinSalt is string && data.pinSalt.size() >= 8 && data.pinSalt.size() <= 64 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidProduct(data, storeId) {
+      return data.storeId == storeId &&
+             isBoundedAuthList(data.authorizedUids) &&
+             isBoundedAuthList(data.authorizedEmails) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.presentation in ['ARROBA', 'BOLSA', 'CAJA', 'LIBRA', 'UNIDAD', 'DOCENA', 'PAQUETE'] &&
+             data.basePrice is number && data.basePrice >= 0 && data.basePrice <= 1000000 &&
+             (!('imageBase64' in data) || (data.imageBase64 is string && data.imageBase64.size() <= 200000)) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidClient(data, storeId) {
+      return data.storeId == storeId &&
+             isBoundedAuthList(data.authorizedUids) &&
+             isBoundedAuthList(data.authorizedEmails) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.address is string && data.address.size() <= 250 &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+             data.customPrices is map && data.customPrices.size() <= 70 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidInvoice(data, storeId) {
+      return data.storeId == storeId &&
+             isBoundedAuthList(data.authorizedUids) &&
+             isBoundedAuthList(data.authorizedEmails) &&
+             data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 32 &&
+             data.clientId is string && data.clientId.size() >= 1 && data.clientId.size() <= 128 &&
+             data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 100 &&
+             data.clientAddress is string && data.clientAddress.size() <= 250 &&
+             data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 80 &&
+             data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 8 &&
+             data.taxRatePercent is number && data.taxRatePercent >= 0 && data.taxRatePercent <= 50 &&
+             data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 100000000 &&
+             data.taxAmount is number && data.taxAmount >= 0 && data.taxAmount <= 100000000 &&
+             data.grandTotal is number && data.grandTotal >= 0 && data.grandTotal <= 100000000 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             data.items is list && data.items.size() >= 1 && data.items.size() <= 70 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStaffProfile(data, storeId) {
+      return data.storeId == storeId &&
+             isBoundedAuthList(data.authorizedUids) &&
+             isBoundedAuthList(data.authorizedEmails) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             data.role in ['ADMIN', 'OPERADOR'] &&
+             data.pinHash is string && data.pinHash.size() == 64 &&
+             data.seatNumber is int && data.seatNumber >= 1 && data.seatNumber <= 3 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- COLLECTION RULES ---
+    match /stores/{storeId} {
+      allow get: if isSignedIn() && isValidId(storeId) && isDocMember(existing());
+
+      allow list: if isSignedIn() && isDocMember(resource.data);
+
+      allow create: if isSignedIn() &&
+                       isValidId(storeId) &&
+                       isValidStore(incoming()) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       request.auth.uid in incoming().authorizedUids &&
+                       incoming().authorizedUids.size() == 1 &&
+                       incoming().keys().hasAll([
+                         'ownerUid', 'storeName', 'storeAddress', 'storePhone',
+                         'currencySymbol', 'taxRatePercent', 'nextInvoiceNumber',
+                         'authorizedEmails', 'authorizedUids', 'pinSalt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerUid', 'storeName', 'storeAddress', 'storePhone',
+                         'currencySymbol', 'taxRatePercent', 'nextInvoiceNumber',
+                         'authorizedEmails', 'authorizedUids', 'pinSalt', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() &&
+                       isValidId(storeId) &&
+                       isValidStore(incoming()) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().pinSalt == existing().pinSalt &&
+                       (
+                         (
+                           isDocMember(existing()) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'storeName', 'storeAddress', 'storePhone', 'currencySymbol',
+                             'taxRatePercent', 'nextInvoiceNumber', 'authorizedEmails',
+                             'authorizedUids', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           isAuthorizedByEmail(existing().authorizedEmails) &&
+                           !(request.auth.uid in existing().authorizedUids) &&
+                           request.auth.uid in incoming().authorizedUids &&
+                           incoming().authorizedUids.size() == existing().authorizedUids.size() + 1 &&
+                           incoming().authorizedUids.hasAll(existing().authorizedUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['authorizedUids', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(storeId) &&
+                       existing().ownerUid == request.auth.uid;
+
+      // Subcollection: Products (up to 70 sweets)
+      match /products/{productId} {
+        allow get: if isSignedIn() && isValidId(storeId) && isValidId(productId) && isDocMember(existing());
+
+        allow list: if isSignedIn() && isDocMember(resource.data);
+
+        allow create: if isSignedIn() &&
+                         isValidId(storeId) &&
+                         isValidId(productId) &&
+                         isValidProduct(incoming(), storeId) &&
+                         isDocMember(incoming()) &&
+                         isStoreMember(storeId) &&
+                         incoming().keys().hasAll([
+                           'storeId', 'authorizedUids', 'authorizedEmails', 'name', 'presentation',
+                           'basePrice', 'sortOrder', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'storeId', 'authorizedUids', 'authorizedEmails', 'name', 'presentation',
+                           'basePrice', 'imageBase64', 'sortOrder', 'createdAt', 'updatedAt'
+                         ]);
+
+        allow update: if isSignedIn() &&
+                         isValidId(storeId) &&
+                         isValidId(productId) &&
+                         isValidProduct(incoming(), storeId) &&
+                         incoming().storeId == existing().storeId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isDocMember(existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'presentation', 'basePrice', 'imageBase64',
+                           'sortOrder', 'authorizedUids', 'authorizedEmails', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(storeId) &&
+                         isValidId(productId) &&
+                         isDocMember(existing());
+      }
+
+      // Subcollection: Clients & Custom Prices
+      match /clients/{clientId} {
+        allow get: if isSignedIn() && isValidId(storeId) && isValidId(clientId) && isDocMember(existing());
+
+        allow list: if isSignedIn() && isDocMember(resource.data);
+
+        allow create: if isSignedIn() &&
+                         isValidId(storeId) &&
+                         isValidId(clientId) &&
+                         isValidClient(incoming(), storeId) &&
+                         isDocMember(incoming()) &&
+                         isStoreMember(storeId) &&
+                         incoming().keys().hasAll([
+                           'storeId', 'authorizedUids', 'authorizedEmails', 'name', 'address',
+                           'customPrices', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'storeId', 'authorizedUids', 'authorizedEmails', 'name', 'address',
+                           'phone', 'customPrices', 'createdAt', 'updatedAt'
+                         ]);
+
+        allow update: if isSignedIn() &&
+                         isValidId(storeId) &&
+                         isValidId(clientId) &&
+                         isValidClient(incoming(), storeId) &&
+                         incoming().storeId == existing().storeId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isDocMember(existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'address', 'phone', 'customPrices',
+                           'authorizedUids', 'authorizedEmails', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(storeId) &&
+                         isValidId(clientId) &&
+                         isDocMember(existing());
+      }
+
+      // Subcollection: Commercial Invoices
+      match /invoices/{invoiceId} {
+        allow get: if isSignedIn() && isValidId(storeId) && isValidId(invoiceId) && isDocMember(existing());
+
+        allow list: if isSignedIn() && isDocMember(resource.data);
+
+        allow create: if isSignedIn() &&
+                         isValidId(storeId) &&
+                         isValidId(invoiceId) &&
+                         isValidInvoice(incoming(), storeId) &&
+                         isDocMember(incoming()) &&
+                         isStoreMember(storeId) &&
+                         incoming().keys().hasAll([
+                           'storeId', 'authorizedUids', 'authorizedEmails', 'invoiceNumber', 'clientId',
+                           'clientName', 'clientAddress', 'staffName', 'currencySymbol',
+                           'taxRatePercent', 'subtotal', 'taxAmount', 'grandTotal',
+                           'items', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'storeId', 'authorizedUids', 'authorizedEmails', 'invoiceNumber', 'clientId',
+                           'clientName', 'clientAddress', 'staffName', 'currencySymbol',
+                           'taxRatePercent', 'subtotal', 'taxAmount', 'grandTotal',
+                           'notes', 'items', 'createdAt', 'updatedAt'
+                         ]);
+
+        allow update: if isSignedIn() &&
+                         isValidId(storeId) &&
+                         isValidId(invoiceId) &&
+                         isValidInvoice(incoming(), storeId) &&
+                         incoming().storeId == existing().storeId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isDocMember(existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'notes', 'authorizedUids', 'authorizedEmails', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(storeId) &&
+                         isValidId(invoiceId) &&
+                         isDocMember(existing());
+      }
+
+      // Subcollection: Staff Counter Profiles (strictly max 3 seats: seat_1, seat_2, seat_3)
+      match /staff/{staffId} {
+        allow get: if isSignedIn() &&
+                      isValidId(storeId) &&
+                      staffId in ['seat_1', 'seat_2', 'seat_3'] &&
+                      isDocMember(existing());
+
+        allow list: if isSignedIn() && isDocMember(resource.data);
+
+        allow create: if isSignedIn() &&
+                         isValidId(storeId) &&
+                         staffId in ['seat_1', 'seat_2', 'seat_3'] &&
+                         isValidStaffProfile(incoming(), storeId) &&
+                         isDocMember(incoming()) &&
+                         isStoreMember(storeId) &&
+                         incoming().keys().hasAll([
+                           'storeId', 'authorizedUids', 'authorizedEmails', 'displayName', 'role',
+                           'pinHash', 'seatNumber', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'storeId', 'authorizedUids', 'authorizedEmails', 'displayName', 'email', 'role',
+                           'pinHash', 'seatNumber', 'createdAt', 'updatedAt'
+                         ]);
+
+        allow update: if isSignedIn() &&
+                         isValidId(storeId) &&
+                         staffId in ['seat_1', 'seat_2', 'seat_3'] &&
+                         isValidStaffProfile(incoming(), storeId) &&
+                         incoming().storeId == existing().storeId &&
+                         incoming().seatNumber == existing().seatNumber &&
+                         incoming().createdAt == existing().createdAt &&
+                         isDocMember(existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'email', 'role', 'pinHash',
+                           'authorizedUids', 'authorizedEmails', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(storeId) &&
+                         staffId in ['seat_1', 'seat_2', 'seat_3'] &&
+                         isDocMember(existing());
+      }
+    }
+  }
+}

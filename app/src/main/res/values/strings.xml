@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Mi Dulcería</string>
+    <string name="sign_in_with_google">Continuar con Google</string>
+    <string name="auth_subtitle">Control de dulces, precios personalizados por cliente y facturación comercial</string>
+    <string name="nav_order">Pedido</string>
+    <string name="nav_products">Dulces</string>
+    <string name="nav_clients">Clientes</string>
+    <string name="nav_invoices">Facturas</string>
+    <string name="generate_invoice">Generar Factura</string>
+    <string name="save_pdf">Guardar PDF</string>
+    <string name="save_png">Guardar PNG</string>
+    <string name="share_whatsapp">Enviar Imagen</string>
+    <string name="share_pdf">Compartir PDF</string>
+</resources>
